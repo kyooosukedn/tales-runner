@@ -43,6 +43,12 @@ export const CAMERA_LERP_SPEED = 5;
 export const TRACK_WIDTH = 10;
 export const CHECKPOINT_SIZE = 5;
 
+// Race
+export const RACE_COUNTDOWN_DURATION = 3; // 3 seconds
+export const RACE_DEFAULT_LAPS = 3;
+export const CHECKPOINT_WIDTH = 12; // Detection width
+export const CHECKPOINT_DEPTH = 3;  // Detection depth
+
 // Colors (hex)
 export const COLORS = {
   sky: 0x87ceeb,

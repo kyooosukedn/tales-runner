@@ -1,6 +1,7 @@
 import { Character } from '@/entities/Character';
 import { DashSystem } from '@/systems/DashSystem';
 import { FurySystem } from '@/systems/FurySystem';
+import { RaceSystem } from '@/systems/RaceSystem';
 import { DEBUG_MODE } from '@/utils/constants';
 
 /**
@@ -17,10 +18,17 @@ export class HUD {
   private speedDisplay: HTMLElement | null = null;
   private furyIndicator: HTMLElement | null = null;
 
+  // Race elements
+  private countdownOverlay: HTMLElement | null = null;
+  private raceTimer: HTMLElement | null = null;
+  private lapCounter: HTMLElement | null = null;
+  private finishOverlay: HTMLElement | null = null;
+
   constructor() {
     this.container = document.getElementById('hud') || document.body;
     this.debugInfo = document.getElementById('debug-info');
     this.createHUDElements();
+    this.createRaceElements();
   }
 
   private createHUDElements(): void {
@@ -147,6 +155,105 @@ export class HUD {
     this.container.appendChild(controlsHint);
   }
 
+  private createRaceElements(): void {
+    // Countdown overlay (center screen)
+    this.countdownOverlay = document.createElement('div');
+    this.countdownOverlay.id = 'countdown-overlay';
+    this.countdownOverlay.style.cssText = `
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 120px;
+      font-weight: bold;
+      color: white;
+      text-shadow: 0 0 20px rgba(0,0,0,0.8), 0 0 40px rgba(255,255,255,0.3);
+      z-index: 100;
+      display: none;
+      animation: countdownPulse 0.5s ease-out;
+    `;
+    this.container.appendChild(this.countdownOverlay);
+
+    // Add CSS animation
+    const style = document.createElement('style');
+    style.textContent = `
+      @keyframes countdownPulse {
+        0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        50% { opacity: 1; }
+        100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      }
+      @keyframes pulse {
+        0% { opacity: 1; }
+        100% { opacity: 0.7; }
+      }
+    `;
+    document.head.appendChild(style);
+
+    // Race timer (top center)
+    this.raceTimer = document.createElement('div');
+    this.raceTimer.id = 'race-timer';
+    this.raceTimer.style.cssText = `
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 32px;
+      font-weight: bold;
+      color: white;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+      font-family: 'Courier New', monospace;
+      display: none;
+    `;
+    this.container.appendChild(this.raceTimer);
+
+    // Lap counter (top left)
+    this.lapCounter = document.createElement('div');
+    this.lapCounter.id = 'lap-counter';
+    this.lapCounter.style.cssText = `
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      font-size: 24px;
+      font-weight: bold;
+      color: white;
+      text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+      background: rgba(0,0,0,0.5);
+      padding: 10px 20px;
+      border-radius: 5px;
+      display: none;
+    `;
+    this.container.appendChild(this.lapCounter);
+
+    // Finish overlay
+    this.finishOverlay = document.createElement('div');
+    this.finishOverlay.id = 'finish-overlay';
+    this.finishOverlay.style.cssText = `
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    `;
+    this.finishOverlay.innerHTML = `
+      <div style="font-size: 64px; font-weight: bold; color: #f1c40f; text-shadow: 0 0 20px rgba(241,196,15,0.5);">
+        FINISH!
+      </div>
+      <div id="finish-time" style="font-size: 48px; color: white; margin-top: 20px; font-family: 'Courier New', monospace;">
+        00:00.000
+      </div>
+      <div style="font-size: 24px; color: #aaa; margin-top: 30px;">
+        Press SPACE to restart
+      </div>
+    `;
+    this.container.appendChild(this.finishOverlay);
+  }
+
   /**
    * Update HUD with current game state
    */
@@ -218,6 +325,89 @@ export class HUD {
         Rage: ${character.fury.rage.toFixed(0)} ${character.fury.isReady ? '(READY!)' : ''} ${character.fury.isActive ? '(ACTIVE!)' : ''}<br>
         Fury Duration: ${(character.fury.duration / 1000).toFixed(1)}s
       `;
+    }
+  }
+
+  /**
+   * Update race UI elements
+   */
+  updateRace(raceSystem: RaceSystem): void {
+    const phase = raceSystem.getPhase();
+
+    // Countdown overlay
+    if (this.countdownOverlay) {
+      if (phase === 'countdown') {
+        const count = raceSystem.getCountdown();
+        this.countdownOverlay.style.display = 'block';
+        this.countdownOverlay.textContent = count > 0 ? count.toString() : 'GO!';
+        // Change color for GO
+        if (count <= 0) {
+          this.countdownOverlay.style.color = '#2ecc71';
+        } else {
+          this.countdownOverlay.style.color = 'white';
+        }
+      } else if (phase === 'racing' && raceSystem.getElapsedTime() < 1) {
+        // Show "GO!" for first second of race
+        this.countdownOverlay.style.display = 'block';
+        this.countdownOverlay.textContent = 'GO!';
+        this.countdownOverlay.style.color = '#2ecc71';
+      } else {
+        this.countdownOverlay.style.display = 'none';
+      }
+    }
+
+    // Race timer
+    if (this.raceTimer) {
+      if (phase === 'racing' || phase === 'finished') {
+        this.raceTimer.style.display = 'block';
+        this.raceTimer.textContent = RaceSystem.formatTime(raceSystem.getElapsedTime());
+      } else {
+        this.raceTimer.style.display = 'none';
+      }
+    }
+
+    // Lap counter
+    if (this.lapCounter) {
+      if (phase === 'racing') {
+        this.lapCounter.style.display = 'block';
+        this.lapCounter.textContent = `Lap ${raceSystem.getCurrentLap()} / ${raceSystem.getTotalLaps()}`;
+      } else {
+        this.lapCounter.style.display = 'none';
+      }
+    }
+
+    // Finish overlay
+    if (this.finishOverlay) {
+      if (phase === 'finished') {
+        this.finishOverlay.style.display = 'flex';
+        const finishTimeEl = document.getElementById('finish-time');
+        if (finishTimeEl) {
+          finishTimeEl.textContent = RaceSystem.formatTime(raceSystem.getFinishTime());
+        }
+      } else {
+        this.finishOverlay.style.display = 'none';
+      }
+    }
+  }
+
+  /**
+   * Show "Press SPACE to start" message
+   */
+  showStartPrompt(): void {
+    if (this.countdownOverlay) {
+      this.countdownOverlay.style.display = 'block';
+      this.countdownOverlay.style.fontSize = '36px';
+      this.countdownOverlay.textContent = 'Press SPACE to start';
+      this.countdownOverlay.style.color = 'white';
+    }
+  }
+
+  /**
+   * Hide start prompt
+   */
+  hideStartPrompt(): void {
+    if (this.countdownOverlay) {
+      this.countdownOverlay.style.fontSize = '120px';
     }
   }
 
