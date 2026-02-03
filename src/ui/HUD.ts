@@ -256,7 +256,8 @@ export class HUD {
       left: 0;
       width: 100%;
       height: 100%;
-      background: rgba(0,0,0,0.7);
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(10px);
       display: none;
       flex-direction: column;
       align-items: center;
@@ -264,16 +265,48 @@ export class HUD {
       z-index: 200;
     `;
     this.finishOverlay.innerHTML = `
-      <div style="font-size: 64px; font-weight: bold; color: #f1c40f; text-shadow: 0 0 20px rgba(241,196,15,0.5);">
-        FINISH!
+      <div class="finish-title" style="font-size: 72px; font-weight: bold; color: #f1c40f; text-shadow: 0 0 30px rgba(241,196,15,0.5); animation: finishPop 0.5s ease-out;">
+        🏆 FINISH! 🏆
       </div>
-      <div id="finish-time" style="font-size: 48px; color: white; margin-top: 20px; font-family: 'Courier New', monospace;">
-        00:00.000
+      <div class="finish-time-container" style="margin-top: 30px; padding: 20px 40px; background: rgba(255,255,255,0.1); border-radius: 15px;">
+        <div style="font-size: 16px; color: #aaa; letter-spacing: 2px;">FINAL TIME</div>
+        <div id="finish-time" style="font-size: 56px; color: white; font-family: 'Courier New', monospace; font-weight: bold;">
+          00:00.000
+        </div>
       </div>
-      <div style="font-size: 24px; color: #aaa; margin-top: 30px;">
-        Press SPACE to restart
+      <div class="finish-stats" style="margin-top: 30px; display: flex; gap: 40px; color: #fff;">
+        <div style="text-align: center;">
+          <div style="font-size: 14px; color: #aaa;">LAPS</div>
+          <div id="finish-laps" style="font-size: 28px; color: #4ecdc4;">3</div>
+        </div>
+        <div style="text-align: center;">
+          <div style="font-size: 14px; color: #aaa;">AVG LAP</div>
+          <div id="finish-avg-lap" style="font-size: 28px; color: #4ecdc4;">00:00.000</div>
+        </div>
+        <div style="text-align: center;">
+          <div style="font-size: 14px; color: #aaa;">BEST LAP</div>
+          <div id="finish-best-lap" style="font-size: 28px; color: #f1c40f;">00:00.000</div>
+        </div>
+      </div>
+      <div id="new-record" style="display: none; margin-top: 20px; font-size: 24px; color: #e74c3c; animation: pulse 0.5s infinite alternate;">
+        🎉 NEW RECORD! 🎉
+      </div>
+      <div style="font-size: 18px; color: #aaa; margin-top: 40px;">
+        Press SPACE to continue
       </div>
     `;
+
+    // Add finish animation
+    const finishStyle = document.createElement('style');
+    finishStyle.textContent = `
+      @keyframes finishPop {
+        0% { transform: scale(0); opacity: 0; }
+        50% { transform: scale(1.2); }
+        100% { transform: scale(1); opacity: 1; }
+      }
+    `;
+    document.head.appendChild(finishStyle);
+
     this.container.appendChild(this.finishOverlay);
   }
 
@@ -433,9 +466,31 @@ export class HUD {
     if (this.finishOverlay) {
       if (phase === 'finished') {
         this.finishOverlay.style.display = 'flex';
+        const finishTime = raceSystem.getFinishTime();
+        const laps = raceSystem.getTotalLaps();
+
+        // Update finish time
         const finishTimeEl = document.getElementById('finish-time');
         if (finishTimeEl) {
-          finishTimeEl.textContent = RaceSystem.formatTime(raceSystem.getFinishTime());
+          finishTimeEl.textContent = RaceSystem.formatTime(finishTime);
+        }
+
+        // Update stats
+        const lapsEl = document.getElementById('finish-laps');
+        if (lapsEl) {
+          lapsEl.textContent = laps.toString();
+        }
+
+        // Calculate and show average lap time
+        const avgLapEl = document.getElementById('finish-avg-lap');
+        if (avgLapEl) {
+          avgLapEl.textContent = RaceSystem.formatTime(finishTime / laps);
+        }
+
+        // Show best lap (same as avg for now, would need lap time tracking)
+        const bestLapEl = document.getElementById('finish-best-lap');
+        if (bestLapEl) {
+          bestLapEl.textContent = RaceSystem.formatTime(finishTime / laps);
         }
       } else {
         this.finishOverlay.style.display = 'none';

@@ -9,6 +9,8 @@ import { RaceSystem } from '@/systems/RaceSystem';
 import { ItemSystem } from '@/systems/ItemSystem';
 import { HUD } from '@/ui/HUD';
 import { CharacterSelect } from '@/ui/CharacterSelect';
+import { MainMenu } from '@/ui/MainMenu';
+import { SettingsMenu } from '@/ui/SettingsMenu';
 import { AudioManager } from '@/systems/AudioManager';
 import { CharacterDefinition, TrackDefinition } from '@/types';
 import { getDefaultCharacter } from '@/data/characters';
@@ -39,6 +41,8 @@ export class Game {
   // UI
   private hud: HUD;
   private characterSelect: CharacterSelect;
+  private mainMenu: MainMenu;
+  private settingsMenu: SettingsMenu;
   private audio: AudioManager;
 
   // Game state
@@ -93,6 +97,8 @@ export class Game {
     // Initialize UI
     this.hud = new HUD();
     this.characterSelect = new CharacterSelect();
+    this.mainMenu = new MainMenu();
+    this.settingsMenu = new SettingsMenu(this.audio);
 
     // Initialize audio
     this.audio = new AudioManager();
@@ -457,8 +463,8 @@ export class Game {
     this.lastTime = performance.now();
     this.hud.hideLoading();
 
-    // Show character selection
-    this.showCharacterSelect();
+    // Show main menu
+    this.showMainMenu();
 
     requestAnimationFrame((t) => this.gameLoop(t));
   }
@@ -543,6 +549,34 @@ export class Game {
 
     eventBus.on(GameEvents.ITEM_USE, () => {
       this.audio.playItemUse();
+    });
+  }
+
+  /**
+   * Show main menu
+   */
+  private showMainMenu(): void {
+    this.gameState = 'menu';
+    this.hud.setVisible(false);
+    this.mainMenu.show((action) => {
+      this.audio.playConfirm();
+      switch (action) {
+        case 'play':
+          this.showCharacterSelect();
+          break;
+        case 'settings':
+          this.showSettings();
+          break;
+      }
+    });
+  }
+
+  /**
+   * Show settings menu
+   */
+  private showSettings(): void {
+    this.settingsMenu.show(() => {
+      this.showMainMenu();
     });
   }
 
@@ -634,7 +668,7 @@ export class Game {
   }
 
   /**
-   * Restart - go back to character selection
+   * Restart - go back to main menu
    */
   private restartRace(): void {
     // Reset systems
@@ -643,8 +677,8 @@ export class Game {
     this.raceSystem.reset();
     this.itemSystem.reset();
 
-    // Go back to character select
-    this.showCharacterSelect();
+    // Go back to main menu
+    this.showMainMenu();
   }
 
   /**
@@ -667,6 +701,8 @@ export class Game {
     this.inputSystem.dispose();
     this.player.dispose();
     this.characterSelect.dispose();
+    this.mainMenu.dispose();
+    this.settingsMenu.dispose();
     this.renderer.dispose();
   }
 }
