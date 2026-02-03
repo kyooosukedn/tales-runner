@@ -1,7 +1,9 @@
-import { CharacterDefinition } from '@/types';
+import { CharacterDefinition, TrackDefinition } from '@/types';
 import { CHARACTERS } from '@/data/characters';
+import { TRACKS } from '@/data/tracks';
+import { eventBus, GameEvents } from '@/core/EventBus';
 
-type SelectCallback = (character: CharacterDefinition) => void;
+type SelectCallback = (character: CharacterDefinition, track: TrackDefinition) => void;
 
 /**
  * Character selection screen
@@ -10,8 +12,10 @@ type SelectCallback = (character: CharacterDefinition) => void;
 export class CharacterSelect {
   private container: HTMLElement;
   private selectedIndex: number = 0;
+  private trackIndex: number = 0;
   private onSelect: SelectCallback | null = null;
   private cards: HTMLElement[] = [];
+  private trackDisplay: HTMLElement | null = null;
   private isVisible: boolean = false;
 
   // Key handlers
@@ -83,11 +87,29 @@ export class CharacterSelect {
       text-align: center;
     `;
     instructions.innerHTML = `
-      <span style="color: #fff;">Arrow Keys</span> or <span style="color: #fff;">Click</span> to select
+      <span style="color: #fff;">← →</span> Select Character
+      <br>
+      <span style="color: #fff;">↑ ↓</span> Select Track
       <br><br>
       <span style="color: #4ecdc4; font-size: 24px;">Press SPACE to start</span>
     `;
     this.container.appendChild(instructions);
+
+    // Track display at bottom
+    this.trackDisplay = document.createElement('div');
+    this.trackDisplay.style.cssText = `
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.5);
+      padding: 15px 30px;
+      border-radius: 10px;
+      text-align: center;
+      border: 2px solid rgba(255,255,255,0.2);
+    `;
+    this.updateTrackDisplay();
+    this.container.appendChild(this.trackDisplay!);
 
     // Update initial selection
     this.updateSelection();
@@ -198,6 +220,7 @@ export class CharacterSelect {
 
     // Click handler
     card.addEventListener('click', () => {
+      eventBus.emit(GameEvents.ITEM_COLLECT, 'click');
       this.selectedIndex = index;
       this.updateSelection();
     });
@@ -254,6 +277,16 @@ export class CharacterSelect {
         this.updateSelection();
         e.preventDefault();
         break;
+      case 'ArrowUp':
+        this.trackIndex = (this.trackIndex - 1 + TRACKS.length) % TRACKS.length;
+        this.updateTrackDisplay();
+        e.preventDefault();
+        break;
+      case 'ArrowDown':
+        this.trackIndex = (this.trackIndex + 1) % TRACKS.length;
+        this.updateTrackDisplay();
+        e.preventDefault();
+        break;
       case 'Space':
       case 'Enter':
         this.confirmSelection();
@@ -262,9 +295,23 @@ export class CharacterSelect {
     }
   }
 
+  private updateTrackDisplay(): void {
+    if (!this.trackDisplay) return;
+
+    const track = TRACKS[this.trackIndex];
+    const difficultyStars = '⭐'.repeat(track.difficulty);
+
+    this.trackDisplay.innerHTML = `
+      <div style="color: #aaa; font-size: 12px; margin-bottom: 5px;">TRACK</div>
+      <div style="color: #fff; font-size: 20px; font-weight: bold;">${track.name}</div>
+      <div style="color: #f39c12; font-size: 14px; margin-top: 5px;">${difficultyStars}</div>
+      <div style="color: #4ecdc4; font-size: 14px; margin-top: 5px;">${track.laps} Laps</div>
+    `;
+  }
+
   private confirmSelection(): void {
     if (this.onSelect) {
-      this.onSelect(CHARACTERS[this.selectedIndex]);
+      this.onSelect(CHARACTERS[this.selectedIndex], TRACKS[this.trackIndex]);
     }
   }
 
@@ -276,7 +323,9 @@ export class CharacterSelect {
     this.isVisible = true;
     this.container.style.display = 'flex';
     this.selectedIndex = 0;
+    this.trackIndex = 0;
     this.updateSelection();
+    this.updateTrackDisplay();
     window.addEventListener('keydown', this.keyHandler);
   }
 

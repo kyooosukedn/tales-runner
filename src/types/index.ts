@@ -136,3 +136,23 @@ export interface SceneContext {
   renderer: THREE.WebGLRenderer;
   camera: THREE.PerspectiveCamera;
 }
+
+// ============================================
+// Track Types
+// ============================================
+
+export interface TrackDefinition {
+  id: string;
+  name: string;
+  description: string;
+  difficulty: 1 | 2 | 3 | 4 | 5;
+  laps: number;
+  build: (scene: THREE.Scene) => TrackBuildResult;
+}
+
+export interface TrackBuildResult {
+  startPosition: THREE.Vector3;
+  startRotation: number;
+  finishLine: THREE.Vector3;
+  checkpoints: THREE.Vector3[];
+}

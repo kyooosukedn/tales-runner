@@ -99,6 +99,7 @@ export const GameEvents = {
   // Collision events
   PLAYER_COLLISION: 'collision:player',
   OBSTACLE_HIT: 'collision:obstacle',
+  BOOST_PAD: 'collision:boost',
 
   // Network events
   PLAYER_JOIN: 'network:playerJoin',

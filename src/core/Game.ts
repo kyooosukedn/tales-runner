@@ -8,9 +8,11 @@ import { CollisionSystem } from '@/systems/CollisionSystem';
 import { RaceSystem } from '@/systems/RaceSystem';
 import { HUD } from '@/ui/HUD';
 import { CharacterSelect } from '@/ui/CharacterSelect';
-import { CharacterDefinition } from '@/types';
+import { AudioManager } from '@/systems/AudioManager';
+import { CharacterDefinition, TrackDefinition } from '@/types';
 import { getDefaultCharacter } from '@/data/characters';
-import { FIXED_TIMESTEP, COLORS, CAMERA_DISTANCE, CAMERA_HEIGHT, CAMERA_LERP_SPEED, RACE_DEFAULT_LAPS } from '@/utils/constants';
+import { eventBus, GameEvents } from '@/core/EventBus';
+import { FIXED_TIMESTEP, COLORS, CAMERA_DISTANCE, CAMERA_HEIGHT, CAMERA_LERP_SPEED } from '@/utils/constants';
 
 /**
  * Main game class - orchestrates all systems
@@ -35,6 +37,7 @@ export class Game {
   // UI
   private hud: HUD;
   private characterSelect: CharacterSelect;
+  private audio: AudioManager;
 
   // Game state
   private gameState: 'menu' | 'racing' = 'menu';
@@ -85,6 +88,17 @@ export class Game {
     this.hud = new HUD();
     this.characterSelect = new CharacterSelect();
 
+    // Initialize audio
+    this.audio = new AudioManager();
+
+    // Setup scene with default track (will be rebuilt when selecting)
+    this.setupLighting();
+    this.setupGround();
+    this.setupRaceTrack();
+
+    // Setup event listeners for audio
+    this.setupAudioListeners();
+
     // Setup scene
     this.setupLighting();
     this.setupGround();
@@ -104,15 +118,25 @@ export class Game {
   /**
    * Select a character and prepare for race
    */
-  private selectCharacter(charDef: CharacterDefinition): void {
+  private selectCharacter(charDef: CharacterDefinition, track: TrackDefinition): void {
+    // Clear existing track meshes
+    this.clearTrack();
+
+    // Build the selected track
+    const trackData = track.build(this.scene);
+
+    // Register obstacles for collision detection
+    this.collisionSystem.clear();
+    this.collisionSystem.registerFromScene(this.scene);
+
     // Remove old player from scene
     this.scene.remove(this.player.mesh);
     this.player.dispose();
 
     // Create new player with selected character
     this.player = new Character(charDef, 'local_player');
-    this.player.reset(new THREE.Vector3(-40, 0, 15));
-    this.player.mesh.rotation.y = 0;
+    this.player.reset(trackData.startPosition);
+    this.player.mesh.rotation.y = trackData.startRotation;
     this.scene.add(this.player.mesh);
 
     // Reinitialize systems with new player
@@ -121,10 +145,13 @@ export class Game {
     this.furySystem = new FurySystem(this.player, this.dashSystem);
     this.collisionSystem = new CollisionSystem(this.player, this.furySystem);
     this.collisionSystem.registerFromScene(this.scene);
-    this.raceSystem = new RaceSystem(this.player, RACE_DEFAULT_LAPS);
+    this.raceSystem = new RaceSystem(this.player, track.laps);
 
     // Setup checkpoints for new race system
-    this.setupRaceCheckpoints();
+    this.raceSystem.setFinishLine(trackData.finishLine);
+    trackData.checkpoints.forEach((pos, i) => {
+      this.raceSystem.addCheckpoint(pos, i + 1);
+    });
 
     // Hide character select, show game
     this.characterSelect.hide();
@@ -136,19 +163,37 @@ export class Game {
   }
 
   /**
-   * Setup race checkpoints (called after race system is created)
+   * Clear track meshes from scene
    */
-  private setupRaceCheckpoints(): void {
-    const straightLength = 150;
-    const curveRadius = 40;
-
-    // Finish line
-    this.raceSystem.setFinishLine(new THREE.Vector3(-curveRadius, 0, 20));
-
-    // Checkpoints
-    this.raceSystem.addCheckpoint(new THREE.Vector3(0, 0, straightLength + curveRadius), 1);
-    this.raceSystem.addCheckpoint(new THREE.Vector3(curveRadius, 0, straightLength / 2), 2);
-    this.raceSystem.addCheckpoint(new THREE.Vector3(0, 0, -curveRadius), 3);
+  private clearTrack(): void {
+    // Remove all track meshes except ground
+    const toRemove: THREE.Object3D[] = [];
+    this.scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        const color = child.material.color.getHex();
+        // Keep ground (green) but remove track elements
+        if (color === COLORS.track || color === 0x8B4513 || // Track colors
+            color === 0xff6b6b || // Obstacles
+            color === 0x00ffff || // Boost pads
+            color === 0xffff00 || // Checkpoints
+            color === 0xffffff || // Finish line
+            color === 0x000000) { // Stripe
+          // Check if it's not the ground
+          if (!(child.geometry instanceof THREE.PlaneGeometry && child.scale.x > 50)) {
+            toRemove.push(child);
+          }
+        }
+      }
+    });
+    toRemove.forEach(obj => {
+      this.scene.remove(obj);
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (obj.material instanceof THREE.Material) {
+          obj.material.dispose();
+        }
+      }
+    });
   }
 
   private setupLighting(): void {
@@ -385,13 +430,97 @@ export class Game {
   }
 
   /**
+   * Setup audio event listeners
+   */
+  private setupAudioListeners(): void {
+    // Initialize audio on first user interaction
+    const initAudio = () => {
+      this.audio.init().catch(console.warn);
+      document.removeEventListener('keydown', initAudio);
+      document.removeEventListener('click', initAudio);
+    };
+    document.addEventListener('keydown', initAudio, { once: true });
+    document.addEventListener('click', initAudio, { once: true });
+
+    // Race sounds
+    eventBus.on(GameEvents.RACE_COUNTDOWN, (count: number) => {
+      if (count > 0) {
+        this.audio.playCountdown(count);
+      } else {
+        this.audio.playGo();
+      }
+    });
+
+    eventBus.on(GameEvents.RACE_START, () => {
+      this.audio.playGo();
+    });
+
+    eventBus.on(GameEvents.RACE_FINISH, () => {
+      this.audio.playFinish();
+    });
+
+    eventBus.on(GameEvents.CHECKPOINT_REACHED, () => {
+      this.audio.playCheckpoint();
+    });
+
+    eventBus.on(GameEvents.LAP_COMPLETE, () => {
+      this.audio.playLapComplete();
+    });
+
+    // Character sounds
+    eventBus.on(GameEvents.JUMP, () => {
+      this.audio.playJump();
+    });
+
+    eventBus.on(GameEvents.LAND, () => {
+      this.audio.playLand();
+    });
+
+    eventBus.on(GameEvents.DASH_START, () => {
+      this.audio.playDashStart();
+    });
+
+    eventBus.on(GameEvents.DASH_EXHAUSTED, () => {
+      this.audio.playDashExhausted();
+    });
+
+    // Fury sounds
+    eventBus.on(GameEvents.FURY_ACTIVATE, () => {
+      this.audio.playFuryActivate();
+    });
+
+    eventBus.on(GameEvents.FURY_END, () => {
+      this.audio.playFuryEnd();
+    });
+
+    // Collision sounds
+    eventBus.on(GameEvents.OBSTACLE_HIT, () => {
+      this.audio.playObstacleHit();
+    });
+
+    eventBus.on(GameEvents.BOOST_PAD, () => {
+      this.audio.playBoost();
+    });
+
+    // Item sounds
+    eventBus.on(GameEvents.ITEM_COLLECT, () => {
+      this.audio.playItemCollect();
+    });
+
+    eventBus.on(GameEvents.ITEM_USE, () => {
+      this.audio.playItemUse();
+    });
+  }
+
+  /**
    * Show character selection screen
    */
   private showCharacterSelect(): void {
     this.gameState = 'menu';
     this.hud.setVisible(false);
-    this.characterSelect.show((character) => {
-      this.selectCharacter(character);
+    this.characterSelect.show((character, track) => {
+      this.audio.playConfirm();
+      this.selectCharacter(character, track);
     });
   }
 

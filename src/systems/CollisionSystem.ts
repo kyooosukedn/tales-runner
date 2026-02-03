@@ -172,6 +172,9 @@ export class CollisionSystem {
     // Speed boost!
     this.character.currentSpeed = Math.max(this.character.currentSpeed, 20);
 
+    // Emit event for audio
+    eventBus.emit(GameEvents.BOOST_PAD);
+
     console.log('🚀 Boost pad!');
   }
 
