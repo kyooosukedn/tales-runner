@@ -6,6 +6,7 @@ import { DashSystem } from '@/systems/DashSystem';
 import { FurySystem } from '@/systems/FurySystem';
 import { CollisionSystem } from '@/systems/CollisionSystem';
 import { RaceSystem } from '@/systems/RaceSystem';
+import { ItemSystem } from '@/systems/ItemSystem';
 import { HUD } from '@/ui/HUD';
 import { CharacterSelect } from '@/ui/CharacterSelect';
 import { AudioManager } from '@/systems/AudioManager';
@@ -30,6 +31,7 @@ export class Game {
   private furySystem: FurySystem;
   private collisionSystem: CollisionSystem;
   private raceSystem: RaceSystem;
+  private itemSystem: ItemSystem;
 
   // Entities
   private player: Character;
@@ -83,6 +85,10 @@ export class Game {
     this.furySystem = new FurySystem(this.player, this.dashSystem);
     this.collisionSystem = new CollisionSystem(this.player, this.furySystem);
     this.raceSystem = new RaceSystem(this.player, RACE_DEFAULT_LAPS);
+    this.itemSystem = new ItemSystem(this.player, this.dashSystem);
+
+    // Wire up item system to collision system
+    this.collisionSystem.setItemSystem(this.itemSystem);
 
     // Initialize UI
     this.hud = new HUD();
@@ -144,8 +150,15 @@ export class Game {
     this.dashSystem = new DashSystem(this.player);
     this.furySystem = new FurySystem(this.player, this.dashSystem);
     this.collisionSystem = new CollisionSystem(this.player, this.furySystem);
-    this.collisionSystem.registerFromScene(this.scene);
     this.raceSystem = new RaceSystem(this.player, track.laps);
+    this.itemSystem = new ItemSystem(this.player, this.dashSystem);
+
+    // Wire up item system to collision system
+    this.collisionSystem.setItemSystem(this.itemSystem);
+    this.collisionSystem.registerFromScene(this.scene);
+
+    // Add item capsules to track
+    this.addItemCapsules();
 
     // Setup checkpoints for new race system
     this.raceSystem.setFinishLine(trackData.finishLine);
@@ -194,6 +207,27 @@ export class Game {
         }
       }
     });
+  }
+
+  /**
+   * Add item capsules to the current track
+   */
+  private addItemCapsules(): void {
+    // Spawn capsules along the track
+    // For oval track
+    const positions = [
+      new THREE.Vector3(-40, 0, 50),
+      new THREE.Vector3(-40, 0, 100),
+      new THREE.Vector3(40, 0, 60),
+      new THREE.Vector3(40, 0, 110),
+      new THREE.Vector3(-40, 0, 130),
+    ];
+
+    positions.forEach(pos => {
+      this.itemSystem.addCapsule(pos);
+    });
+
+    this.itemSystem.addToScene(this.scene);
   }
 
   private setupLighting(): void {
@@ -589,12 +623,13 @@ export class Game {
       // Update systems (order matters!)
       this.dashSystem.update(dt, input);
       this.furySystem.update(dt, this.inputSystem.isFuryActivate());
+      this.itemSystem.update(dt, performance.now(), input.item);
       this.characterController.update(dt, input);
       this.collisionSystem.update(dt); // Check collisions after movement
     }
 
     // Update HUD
-    this.hud.update(this.player, this.dashSystem, this.furySystem);
+    this.hud.update(this.player, this.dashSystem, this.furySystem, this.itemSystem);
     this.hud.updateRace(this.raceSystem);
   }
 
@@ -606,6 +641,7 @@ export class Game {
     this.dashSystem.reset();
     this.furySystem.reset();
     this.raceSystem.reset();
+    this.itemSystem.reset();
 
     // Go back to character select
     this.showCharacterSelect();

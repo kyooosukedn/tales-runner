@@ -1,6 +1,7 @@
 import { Character } from '@/entities/Character';
 import { DashSystem } from '@/systems/DashSystem';
 import { FurySystem } from '@/systems/FurySystem';
+import { ItemSystem } from '@/systems/ItemSystem';
 import { RaceSystem } from '@/systems/RaceSystem';
 import { DEBUG_MODE } from '@/utils/constants';
 
@@ -17,6 +18,7 @@ export class HUD {
   private rageGauge: HTMLElement | null = null;
   private speedDisplay: HTMLElement | null = null;
   private furyIndicator: HTMLElement | null = null;
+  private itemSlot: HTMLElement | null = null;
 
   // Race elements
   private countdownOverlay: HTMLElement | null = null;
@@ -153,6 +155,27 @@ export class HUD {
       SHIFT+E - Fury
     `;
     this.container.appendChild(controlsHint);
+
+    // Item slot (bottom right)
+    this.itemSlot = document.createElement('div');
+    this.itemSlot.id = 'item-slot';
+    this.itemSlot.style.cssText = `
+      position: absolute;
+      bottom: 30px;
+      right: 30px;
+      width: 70px;
+      height: 70px;
+      background: rgba(0,0,0,0.6);
+      border: 3px solid rgba(255,255,255,0.3);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      transition: all 0.2s;
+    `;
+    this.itemSlot.textContent = '';
+    this.container.appendChild(this.itemSlot);
   }
 
   private createRaceElements(): void {
@@ -260,7 +283,8 @@ export class HUD {
   update(
     character: Character,
     dashSystem: DashSystem,
-    furySystem: FurySystem
+    furySystem: FurySystem,
+    itemSystem?: ItemSystem
   ): void {
     // Update dash gauge
     const dashPercent = dashSystem.getDashPercent();
@@ -325,6 +349,35 @@ export class HUD {
         Rage: ${character.fury.rage.toFixed(0)} ${character.fury.isReady ? '(READY!)' : ''} ${character.fury.isActive ? '(ACTIVE!)' : ''}<br>
         Fury Duration: ${(character.fury.duration / 1000).toFixed(1)}s
       `;
+    }
+
+    // Update item slot
+    if (this.itemSlot && itemSystem) {
+      const currentItem = itemSystem.getCurrentItem();
+      const activeEffect = itemSystem.getActiveEffect();
+      const hasShield = itemSystem.hasShield();
+
+      if (activeEffect) {
+        // Show active effect
+        this.itemSlot.textContent = ItemSystem.getItemIcon(activeEffect);
+        this.itemSlot.style.borderColor = '#f1c40f';
+        this.itemSlot.style.boxShadow = '0 0 20px rgba(241,196,15,0.5)';
+      } else if (hasShield) {
+        // Show airbag shield
+        this.itemSlot.textContent = '🛡️';
+        this.itemSlot.style.borderColor = '#3498db';
+        this.itemSlot.style.boxShadow = '0 0 20px rgba(52,152,219,0.5)';
+      } else if (currentItem) {
+        // Show held item
+        this.itemSlot.textContent = ItemSystem.getItemIcon(currentItem);
+        this.itemSlot.style.borderColor = 'rgba(255,255,255,0.3)';
+        this.itemSlot.style.boxShadow = 'none';
+      } else {
+        // Empty slot
+        this.itemSlot.textContent = '';
+        this.itemSlot.style.borderColor = 'rgba(255,255,255,0.1)';
+        this.itemSlot.style.boxShadow = 'none';
+      }
     }
   }
 

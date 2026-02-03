@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character } from '@/entities/Character';
 import { FurySystem } from './FurySystem';
+import { ItemSystem } from './ItemSystem';
 import { eventBus, GameEvents } from '@/core/EventBus';
 import { CHARACTER_RADIUS } from '@/utils/constants';
 
@@ -20,6 +21,7 @@ import { CHARACTER_RADIUS } from '@/utils/constants';
 export class CollisionSystem {
   private character: Character;
   private furySystem: FurySystem;
+  private itemSystem: ItemSystem | null = null;
   private obstacles: THREE.Box3[] = [];
   private boostPads: THREE.Box3[] = [];
 
@@ -30,6 +32,13 @@ export class CollisionSystem {
   constructor(character: Character, furySystem: FurySystem) {
     this.character = character;
     this.furySystem = furySystem;
+  }
+
+  /**
+   * Set the item system (for airbag shield check)
+   */
+  setItemSystem(itemSystem: ItemSystem): void {
+    this.itemSystem = itemSystem;
   }
 
   /**
@@ -126,6 +135,13 @@ export class CollisionSystem {
    * Handle collision with an obstacle
    */
   private handleObstacleCollision(box: THREE.Box3, index: number): void {
+    // Check for airbag shield
+    if (this.itemSystem && this.itemSystem.onObstacleHit()) {
+      // Airbag blocked the hit!
+      eventBus.emit(GameEvents.ITEM_USE, 'airbag');
+      return;
+    }
+
     // Add to cooldown
     this.recentCollisions.add(index);
     setTimeout(() => {
