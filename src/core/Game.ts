@@ -15,7 +15,7 @@ import { AudioManager } from '@/systems/AudioManager';
 import { CharacterDefinition, TrackDefinition } from '@/types';
 import { getDefaultCharacter } from '@/data/characters';
 import { eventBus, GameEvents } from '@/core/EventBus';
-import { FIXED_TIMESTEP, COLORS, CAMERA_DISTANCE, CAMERA_HEIGHT, CAMERA_LERP_SPEED } from '@/utils/constants';
+import { FIXED_TIMESTEP, COLORS, CAMERA_DISTANCE, CAMERA_HEIGHT, CAMERA_LERP_SPEED, RACE_DEFAULT_LAPS } from '@/utils/constants';
 
 /**
  * Main game class - orchestrates all systems

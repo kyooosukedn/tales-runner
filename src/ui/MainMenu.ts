@@ -10,6 +10,8 @@ export class MainMenu {
   private selectedIndex: number = 0;
   private isVisible: boolean = false;
   private onAction: ((action: MenuAction) => void) | null = null;
+  private lastActionTime: number = 0;
+  private actionCooldown: number = 300; // ms between actions
 
   // Menu options
   private options: { label: string; action: MenuAction; icon: string }[] = [
@@ -34,9 +36,10 @@ export class MainMenu {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      z-index: 2000;
+      z-index: 10000;
       font-family: 'Segoe UI', Arial, sans-serif;
       overflow: hidden;
+      pointer-events: auto;
     `;
 
     this.createContent();
@@ -122,7 +125,8 @@ export class MainMenu {
         this.updateSelection();
       });
 
-      button.addEventListener('click', () => {
+      button.addEventListener('click', (e) => {
+        e.preventDefault();
         this.selectOption();
       });
 
@@ -244,14 +248,12 @@ export class MainMenu {
       case 'KeyW':
         this.selectedIndex = (this.selectedIndex - 1 + this.options.length) % this.options.length;
         this.updateSelection();
-        eventBus.emit(GameEvents.ITEM_COLLECT, 'nav');
         e.preventDefault();
         break;
       case 'ArrowDown':
       case 'KeyS':
         this.selectedIndex = (this.selectedIndex + 1) % this.options.length;
         this.updateSelection();
-        eventBus.emit(GameEvents.ITEM_COLLECT, 'nav');
         e.preventDefault();
         break;
       case 'Space':
@@ -267,6 +269,13 @@ export class MainMenu {
   }
 
   private selectOption(): void {
+    // Prevent multiple rapid selections
+    const now = performance.now();
+    if (now - this.lastActionTime < this.actionCooldown) {
+      return;
+    }
+    this.lastActionTime = now;
+
     const option = this.options[this.selectedIndex];
     eventBus.emit(GameEvents.ITEM_USE, option.action);
 
